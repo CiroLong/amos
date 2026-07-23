@@ -30,12 +30,21 @@ describe('release configuration', () => {
     const config = readTauriConfig();
     const mainWindow = config.app.windows.find((window) => window.label === 'main');
     const libSource = readText('src-tauri/src/lib.rs');
+    const traySource = readText('src-tauri/src/tray.rs');
+    const mainSource = readText('src-tauri/src/main.rs');
 
     expect(mainWindow).toMatchObject({
       visible: false,
       skipTaskbar: true,
     });
     expect(libSource).toContain('tray::setup_background_app(app)');
+    expect(traySource).toContain(
+      '#[cfg(target_os = "macos")]\n    app.set_dock_visibility(false);',
+    );
+    expect(traySource).toContain(
+      '#[cfg(target_os = "windows")]\n    if let Some(window)',
+    );
+    expect(mainSource).toContain('windows_subsystem = "windows"');
   });
 
   it('builds bundled production artifacts with the app icon', () => {

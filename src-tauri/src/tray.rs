@@ -116,7 +116,10 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
 }
 
 pub fn setup_background_app(app: &mut App) {
+    #[cfg(target_os = "macos")]
     app.set_dock_visibility(false);
+
+    #[cfg(target_os = "windows")]
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_skip_taskbar(true);
     }
