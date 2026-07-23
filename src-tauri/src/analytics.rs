@@ -1,0 +1,185 @@
+use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::scanner::ScanStatus;
+use crate::storage::Storage;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsageRange {
+    OneDay,
+    SevenDays,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsageSummary {
+    pub tokens: i64,
+    pub estimated_cost_microusd: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrendPoint {
+    pub date: String,
+    pub tokens: i64,
+    pub estimated_cost_microusd: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelSummary {
+    pub model: String,
+    pub tokens: i64,
+    pub estimated_cost_microusd: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeatmapDay {
+    pub date: String,
+    pub tokens: i64,
+    pub estimated_cost_microusd: i64,
+    pub top_model: Option<String>,
+    pub level: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityHeatmap {
+    pub range: String,
+    pub days: Vec<HeatmapDay>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsageOverview {
+    pub generated_at: DateTime<Utc>,
+    pub range: String,
+    pub today: UsageSummary,
+    pub seven_days: UsageSummary,
+    pub all_time: UsageSummary,
+    pub trend: Vec<TrendPoint>,
+    pub heatmap: ActivityHeatmap,
+    pub top_models: Vec<ModelSummary>,
+    pub price_unknown_models: Vec<String>,
+    pub status: ScanStatus,
+}
+
+pub struct Analytics;
+
+impl Analytics {
+    pub fn usage_overview(
+        storage: &Storage,
+        range: UsageRange,
+        source_filter: &str,
+        status: ScanStatus,
+        now: DateTime<Utc>,
+    ) -> anyhow::Result<UsageOverview> {
+        let today_start = now
+            .date_naive()
+            .and_hms_opt(0, 0, 0)
+            .expect("midnight is a valid time")
+            .and_utc();
+        let seven_days_start = today_start - Duration::days(6);
+        let heatmap_days = 365;
+        let heatmap_start = today_start - Duration::days((heatmap_days - 1) as i64);
+
+        Ok(UsageOverview {
+            generated_at: now,
+            range: range.as_str().to_string(),
+            today: storage.sum_usage_between(today_start, now, source_filter)?,
+            seven_days: storage.sum_usage_between(seven_days_start, now, source_filter)?,
+            all_time: storage.sum_usage_all_time(source_filter)?,
+            trend: storage.trend_by_day(seven_days_start, 7, source_filter)?,
+            heatmap: ActivityHeatmap {
+                range: "365D".to_string(),
+                days: storage.heatmap_by_day(heatmap_start, heatmap_days, source_filter)?,
+            },
+            top_models: storage.top_models_between(seven_days_start, now, source_filter, 3)?,
+            price_unknown_models: storage.unknown_price_models_between(
+                seven_days_start,
+                now,
+                source_filter,
+            )?,
+            status,
+        })
+    }
+}
+
+impl UsageRange {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            UsageRange::OneDay => "1D",
+            UsageRange::SevenDays => "7D",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use chrono::{TimeZone, Utc};
+
+    use super::*;
+    use crate::domain::{TokenBreakdown, UsageBucket};
+
+    fn storage() -> Storage {
+        let storage = Storage::open(Path::new(":memory:")).unwrap();
+        storage.init_schema().unwrap();
+        storage
+    }
+
+    fn bucket(day: u32, total_tokens: i64) -> UsageBucket {
+        let tokens = TokenBreakdown {
+            input_tokens: total_tokens,
+            ..TokenBreakdown::default()
+        };
+        UsageBucket {
+            source: "codex".to_string(),
+            model: "gpt-5-codex".to_string(),
+            model_family: "openai".to_string(),
+            project: "amos".to_string(),
+            bucket_start: Utc.with_ymd_and_hms(2026, 7, day, 8, 0, 0).unwrap(),
+            tokens,
+            total_tokens,
+            estimated_cost_microusd: total_tokens * 10,
+            price_unknown: false,
+        }
+    }
+
+    #[test]
+    fn usage_overview_summarizes_today_seven_day_all_time_trend_and_top_models() {
+        let storage = storage();
+        storage
+            .upsert_buckets(&[bucket(20, 126), bucket(19, 60), bucket(10, 40)])
+            .unwrap();
+
+        let overview = Analytics::usage_overview(
+            &storage,
+            UsageRange::SevenDays,
+            "all",
+            ScanStatus::default(),
+            Utc.with_ymd_and_hms(2026, 7, 20, 12, 0, 0).unwrap(),
+        )
+        .unwrap();
+
+        assert_eq!(overview.today.tokens, 126);
+        assert_eq!(overview.seven_days.tokens, 186);
+        assert_eq!(overview.all_time.tokens, 226);
+        assert_eq!(overview.trend.len(), 7);
+        assert_eq!(overview.top_models[0].model, "gpt-5-codex");
+        assert_eq!(overview.heatmap.range, "365D");
+        assert_eq!(overview.heatmap.days.len(), 365);
+        assert_eq!(overview.heatmap.days[364].date, "2026-07-20");
+        assert_eq!(overview.heatmap.days[364].tokens, 126);
+        assert_eq!(
+            overview.heatmap.days[364].top_model.as_deref(),
+            Some("gpt-5-codex")
+        );
+        assert_eq!(
+            overview
+                .heatmap
+                .days
+                .iter()
+                .filter(|day| day.tokens > 0)
+                .count(),
+            3
+        );
+        assert_eq!(overview.heatmap.days[364].level, 4);
+    }
+}
