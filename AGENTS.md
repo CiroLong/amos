@@ -2,9 +2,9 @@
 
 ## 项目定位
 
-Amos 是个人使用的 Windows/macOS 本地 token 用量统计工具。应用基于 Tauri 2，以菜单栏/系统托盘弹出面板为主要入口；当前只采集 Codex Desktop / Codex CLI 的本地会话日志，数据不会上传。
+Amos 是个人使用的 Windows/macOS 本地 token 用量统计工具。应用基于 Tauri 2，以菜单栏/系统托盘弹出面板为主要入口；当前采集 Codex Desktop / Codex CLI、Claude Code 和 Kimi Code 的本地会话日志，数据不会上传。
 
-后续接入 Claude Code、Cursor、AntiGravity 等工具时，应扩展 collector 层，不要把新来源的解析逻辑写入 scanner、storage 或前端。
+后续接入 Cursor、AntiGravity 等工具时，应扩展 collector 层，不要把新来源的解析逻辑写入 scanner、storage 或前端。
 
 ## 技术栈
 
@@ -38,6 +38,8 @@ collector 发现文件
 
 - `UsageCollector` 是来源扩展点。新增来源时新增 collector 模块，并在 `src-tauri/src/state.rs` 注册。
 - Codex collector 从 `$CODEX_HOME` 或 `~/.codex` 下的 `sessions/`、`archived_sessions/` 发现 `.jsonl` 和 `.jsonl.zst`。
+- Claude Code collector 从 `$CLAUDE_CONFIG_DIR`、`~/.claude` 和 CAC 环境目录下的 `projects/` 发现 `.jsonl`，包含 Task 子代理日志。
+- Kimi Code collector 从 `$KIMI_SHARE_DIR`、`~/.kimi-code` 或 `~/.kimi` 下发现新旧两代 `wire.jsonl`，只读取本地日志和项目元数据，不读取凭据或请求网络。
 - 只持久化统计条目和解析状态；不要采集或存储 prompt、completion、消息正文或工具输出。
 - token 总量是 input、output、cached input、cache creation input、reasoning output 五类 token 之和，各字段不得重叠。
 - 去重后，同一个 `(source, model, project, bucket_start)` 聚合为 30 分钟 bucket。
@@ -69,6 +71,8 @@ collector 发现文件
 - `src-tauri/src/domain.rs`：`TokenBreakdown`、`TokenEntry`、`UsageBucket`。
 - `src-tauri/src/collector/mod.rs`：`UsageCollector` trait 和 collector 共享类型。
 - `src-tauri/src/collector/codex.rs`：Codex 日志发现、JSONL/Zstd 解析和去重 key。
+- `src-tauri/src/collector/claude.rs`：Claude Code 日志发现、usage/thinking 解析和稳定消息去重。
+- `src-tauri/src/collector/kimi.rs`：Kimi Code 新旧 wire 格式、项目映射和 token 解析。
 - `src-tauri/src/scanner.rs`：扫描调度、增量缓存、错误隔离、去重和落库。
 - `src-tauri/src/aggregator.rs`：去重、30 分钟取整和 bucket 聚合。
 - `src-tauri/src/storage.rs`：SQLite schema、扫描缓存、bucket upsert 和查询。
@@ -83,8 +87,8 @@ collector 发现文件
 - 保持现有紧凑信息密度：基础字号约 `13px`，token strip 约 `14px`，汇总数字约 `22px`。
 - 保留面板正文滚动能力，检查长模型名、警告和空状态不会溢出或挤压布局。
 - 不添加营销 hero、大面积渐变、光斑、宽松大卡片或额外说明文案。
-- 当前面板展示今日/7 天/全部汇总、Top model、Codex 卡片、来源占位 tabs、支持 7D/3M/1Y 切换的 Activity 热力图和 Top Models。后端 `trend` 字段仍保留，但当前 UI 不渲染单独的 7 日趋势图。
-- 来源 tabs 目前只是占位 UI；真实来源必须以后端 collector 和 analytics 数据为准。
+- 当前面板顶部的今日/7 天/全部汇总、aggregate summary 和 Activity 始终展示所有工具的总和；来源卡片和 Top Models 跟随 Codex/Claude Code/Kimi Code 来源 tabs 切换。Activity 支持 7D/3M/1Y 范围切换。后端 `trend` 字段仍保留，但当前 UI 不渲染单独的 7 日趋势图。
+- 来源 tabs 必须以后端 collector 和 analytics 数据为准；切换来源时同一 `source_filter` 要贯穿所有汇总、热力图和模型排行。
 - 修改 Rust response 字段时，同步修改 `src/types.ts`、前端消费处和测试 fixture。
 
 ## 常用命令

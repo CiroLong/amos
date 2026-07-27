@@ -22,7 +22,7 @@ pub struct PricingTable {
 }
 
 impl PricingTable {
-    pub fn codex_defaults() -> Self {
+    pub fn defaults() -> Self {
         Self {
             rows: vec![
                 // Anthropic
@@ -182,7 +182,7 @@ mod tests {
 
     #[test]
     fn estimate_uses_longest_case_insensitive_contains_match() {
-        let table = PricingTable::codex_defaults();
+        let table = PricingTable::defaults();
 
         let cost = table.estimate_microusd(
             "gpt-5-codex-2026-07",
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn estimate_unknown_model_keeps_tokens_but_marks_price_unknown() {
-        let table = PricingTable::codex_defaults();
+        let table = PricingTable::defaults();
 
         let cost = table.estimate_microusd(
             "unknown-model",
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn estimate_uses_synced_gpt_5_6_static_price() {
-        let table = PricingTable::codex_defaults();
+        let table = PricingTable::defaults();
 
         let cost = table.estimate_microusd(
             "gpt-5.6-sol-2026-07",
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn estimate_codex_auto_review_uses_gpt_5_4_fallback_price() {
-        let table = PricingTable::codex_defaults();
+        let table = PricingTable::defaults();
 
         let cost = table.estimate_microusd(
             "codex-auto-review-2026-07",
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn estimate_uses_synced_anthropic_cache_creation_and_reasoning_prices() {
-        let table = PricingTable::codex_defaults();
+        let table = PricingTable::defaults();
 
         let cost = table.estimate_microusd(
             "claude-sonnet-4-5-20260701",
@@ -273,9 +273,30 @@ mod tests {
     }
 
     #[test]
+    fn estimate_uses_synced_kimi_code_prices() {
+        let table = PricingTable::defaults();
+
+        let cost = table.estimate_microusd(
+            "kimi-code/kimi-for-coding",
+            TokenBreakdown {
+                input_tokens: 1_000_000,
+                output_tokens: 1_000_000,
+                cached_input_tokens: 1_000_000,
+                cache_creation_input_tokens: 1_000_000,
+                reasoning_output_tokens: 0,
+            },
+        );
+
+        assert_eq!(cost.microusd, 5_140_000);
+        assert!(!cost.price_unknown);
+    }
+
+    #[test]
     fn detect_model_family_handles_openai_models() {
         assert_eq!(detect_model_family("gpt-5-codex"), "openai");
         assert_eq!(detect_model_family("codex-auto-review"), "openai");
+        assert_eq!(detect_model_family("claude-sonnet-4-6"), "anthropic");
+        assert_eq!(detect_model_family("kimi-code/kimi-for-coding"), "moonshot");
         assert_eq!(detect_model_family("llama-3.1-70b"), "meta");
         assert_eq!(detect_model_family("mistral-large"), "mistral");
         assert_eq!(detect_model_family("seed-code-0608"), "seed");

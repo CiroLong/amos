@@ -359,7 +359,7 @@ mod tests {
         let scanner = Scanner::new(
             Arc::clone(&storage),
             vec![mock as Arc<dyn UsageCollector>],
-            PricingTable::codex_defaults(),
+            PricingTable::defaults(),
         );
         (scanner, storage)
     }

@@ -94,7 +94,7 @@ src-tauri/target/release/bundle/
 - macOS 不显示 Dock 图标，Windows 主窗口不显示在任务栏。
 - 左键点击托盘/菜单栏图标可显示或隐藏统计面板。
 - 面板失焦后隐藏，应用进程继续运行。
-- 面板 Refresh 按钮可手动扫描本地 Codex 日志。
+- 面板 Refresh 按钮可手动扫描本地 Codex、Claude Code 和 Kimi Code 日志。
 - 使用托盘菜单中的 Quit 退出应用。
 
 ## 发布前验证

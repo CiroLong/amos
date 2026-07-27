@@ -144,7 +144,7 @@ mod tests {
 
     #[test]
     fn aggregate_entries_sums_same_half_hour_and_splits_different_buckets() {
-        let pricing = PricingTable::codex_defaults();
+        let pricing = PricingTable::defaults();
         let entries = vec![
             entry(
                 5,

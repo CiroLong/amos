@@ -3,9 +3,9 @@
 
   # Amos
 
-  **一个安静运行在菜单栏 / 系统托盘中的本地 Codex token 用量统计工具。**
+  **一个安静运行在菜单栏 / 系统托盘中的本地 AI 编程 token 用量统计工具。**
 
-  Local-first Codex token usage tracker for macOS and Windows.
+  Local-first AI coding token usage tracker for macOS and Windows.
 
   ![Version](https://img.shields.io/badge/version-0.1.0-4b7bec)
   ![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white)
@@ -17,11 +17,11 @@
 
 ## Amos 是什么
 
-Amos 会读取本机 Codex Desktop / Codex CLI 的会话日志，在本地计算 token 用量和预估费用，并通过一个紧凑的菜单栏面板展示：
+Amos 会读取本机 Codex Desktop / Codex CLI、Claude Code 和 Kimi Code 的会话日志，在本地计算 token 用量和预估费用，并通过一个紧凑的菜单栏面板展示：
 
-- 今日、最近 7 天和全部 token 用量
+- 所有工具合计的今日、最近 7 天和全部 token 用量
 - 按模型价格估算的费用
-- 最近一年活动热力图
+- 可切换 7 天、3 个月和 1 年的活动热力图
 - Top Models 与当前主要模型
 - 扫描状态、错误和未知价格模型提示
 
@@ -30,17 +30,17 @@ Amos 会读取本机 Codex Desktop / Codex CLI 的会话日志，在本地计算
 ## 特性
 
 - **菜单栏优先**：启动后隐藏主窗口，通过 macOS 菜单栏或 Windows 系统托盘打开。
-- **本地采集**：扫描 `$CODEX_HOME` 或 `~/.codex` 中的 Codex 会话记录。
-- **增量解析**：支持 `.jsonl` 与 `.jsonl.zst`，可追加文件优先从上次 offset 继续解析。
+- **多来源本地采集**：扫描 Codex、Claude Code 和 Kimi Code 的本机会话记录。
+- **按来源解析**：Codex 支持 `.jsonl` / `.jsonl.zst` 和 append 增量解析；Claude/Kimi 使用完整文件快照保证 thinking 与新旧 usage 事件不会重复计算。
 - **幂等统计**：去重后聚合为 30 分钟 bucket，重复扫描不会重复累计。
 - **多类 token**：分别统计 input、output、cached input、cache creation input 和 reasoning output。
 - **费用估算**：内置静态模型价格表；未知模型仍保留 token，用量费用记为 0 并给出提示。
 - **隐私优先**：不持久化 prompt、completion、消息正文或工具输出。
-- **可扩展 collector**：采集层预留统一接口，便于后续接入更多 AI 编程工具。
+- **可扩展 collector**：每个工具由独立 collector 负责发现和解析，便于继续接入其他 AI 编程工具。
 
 ## 界面
 
-Amos 使用 `360 × 520` 的紧凑弹出面板，适合随时查看而不打断当前工作。当前面板包含用量摘要、Codex 状态卡片、年度 Activity 热力图和 Top Models。
+Amos 使用 `360 × 520` 的紧凑弹出面板，适合随时查看而不打断当前工作。顶部摘要和 7D/3M/1Y Activity 热力图始终汇总所有工具；来源卡片和 Top Models 可在 Codex / Claude Code / Kimi Code 间切换。
 
 > 截图将在后续版本补充。
 
@@ -115,8 +115,12 @@ npm run tauri build
 
 ```mermaid
 flowchart LR
-    A["Codex 会话日志"] --> B["Codex Collector"]
-    B --> C["Parser / Scan Cache"]
+    A1["Codex 日志"] --> B1["Codex Collector"]
+    A2["Claude Code 日志"] --> B2["Claude Collector"]
+    A3["Kimi Code 日志"] --> B3["Kimi Collector"]
+    B1 --> C["Parser / Scan Cache"]
+    B2 --> C
+    B3 --> C
     C --> D["去重与 30 分钟聚合"]
     D --> E["本地 SQLite"]
     E --> F["Analytics"]
@@ -128,6 +132,8 @@ flowchart LR
 | 模块 | 职责 |
 | --- | --- |
 | `collector/codex.rs` | 发现并解析 Codex JSONL / Zstd 日志 |
+| `collector/claude.rs` | 发现并解析 Claude Code 主会话与子代理 JSONL |
+| `collector/kimi.rs` | 解析 Kimi Code 新旧两代 wire JSONL 与项目映射 |
 | `scanner.rs` | 调度扫描、管理增量缓存和错误隔离 |
 | `aggregator.rs` | token 去重与半小时 bucket 聚合 |
 | `storage.rs` | SQLite schema、缓存、幂等写入和查询 |
@@ -158,12 +164,12 @@ Amos 不保存或上传：
 
 Amos 目前处于早期版本：
 
-- 已支持 Codex Desktop / Codex CLI。
+- 已支持 Codex Desktop / Codex CLI、Claude Code 和 Kimi Code。
 - 启动时扫描一次，也可以从面板手动刷新。
 - 尚未实现周期扫描。
 - 托盘菜单中的 `Refresh Now` 事件接线仍待完善。
 - Pause Collection 状态仅在当前进程内有效。
-- Claude Code、Cursor、AntiGravity 等 collector 尚未实现。
+- Cursor、AntiGravity 等 collector 尚未实现。
 
 费用只是根据静态价格表计算的估算值，不应作为账单依据。
 
@@ -172,7 +178,7 @@ Amos 目前处于早期版本：
 - [ ] 定时后台扫描与完整托盘刷新流程
 - [ ] 持久化应用设置和暂停状态
 - [ ] 可配置的数据源与时间范围
-- [ ] Claude Code、Cursor 等更多 collector
+- [ ] Cursor、AntiGravity 等更多 collector
 - [ ] 模型价格表更新机制
 - [x] GitHub Actions 跨平台 Release 工作流
 - [ ] macOS notarization 与 Windows 代码签名

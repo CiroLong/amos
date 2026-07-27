@@ -1,7 +1,12 @@
+pub mod claude;
 pub mod codex;
+pub mod kimi;
 
+use std::fs;
 use std::path::PathBuf;
+use std::time::UNIX_EPOCH;
 
+use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -46,4 +51,45 @@ pub struct ParseFileOutput {
 pub struct ParserWarning {
     pub line: usize,
     pub message: String,
+}
+
+pub(crate) fn source_file(
+    source: &str,
+    path: PathBuf,
+    supports_append: bool,
+) -> anyhow::Result<SourceFile> {
+    let metadata =
+        fs::metadata(&path).with_context(|| format!("read metadata for {}", path.display()))?;
+    Ok(SourceFile {
+        source: source.to_string(),
+        path,
+        size: metadata.len(),
+        mtime_unix_ms: metadata_mtime_unix_ms(&metadata),
+        compressed: false,
+        supports_append,
+    })
+}
+
+pub(crate) fn metadata_mtime_unix_ms(metadata: &fs::Metadata) -> i64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|mtime| mtime.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+pub(crate) fn read_complete_jsonl(path: &std::path::Path) -> anyhow::Result<(Vec<u8>, u64, bool)> {
+    let bytes = fs::read(path).with_context(|| format!("read transcript {}", path.display()))?;
+    let file_len = bytes.len() as u64;
+    if bytes.is_empty() || bytes.ends_with(b"\n") {
+        return Ok((bytes, file_len, true));
+    }
+
+    let complete_len = bytes
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map(|index| index + 1)
+        .unwrap_or(0);
+    Ok((bytes[..complete_len].to_vec(), file_len, false))
 }

@@ -2,14 +2,13 @@ import {
   AlertTriangle,
   Code2,
   Database,
-  MousePointer2,
-  Orbit,
+  Moon,
   RefreshCw,
   TerminalSquare,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import type { HeatmapRange, UsageOverview } from '../types';
+import type { HeatmapRange, UsageOverview, UsageSource } from '../types';
 
 interface SummaryPanelProps {
   overview: UsageOverview | null;
@@ -18,7 +17,8 @@ interface SummaryPanelProps {
   onRefresh: () => void;
   heatmapRange?: HeatmapRange;
   onHeatmapRangeChange?: (range: HeatmapRange) => void;
-  sourceFilter?: string;
+  sourceFilter?: UsageSource;
+  onSourceFilterChange?: (source: UsageSource) => void;
 }
 
 export default function SummaryPanel({
@@ -28,13 +28,15 @@ export default function SummaryPanel({
   onRefresh,
   heatmapRange,
   onHeatmapRangeChange,
-  sourceFilter = 'all',
+  sourceFilter = 'codex',
+  onSourceFilterChange,
 }: SummaryPanelProps) {
   const status = overview?.status;
-  const statusText = statusLabel(status, loading);
+  const sourceStatus = status?.sources.find((source) => source.source === sourceFilter);
+  const statusText = statusLabel(status, loading, sourceFilter);
   const warnings = [
     error,
-    status?.last_error,
+    sourceStatus?.last_error,
     overview?.price_unknown_models.length
       ? `Price missing: ${overview.price_unknown_models.join(', ')}`
       : '',
@@ -84,8 +86,16 @@ export default function SummaryPanel({
           <>
             <TokenStrip overview={overview} />
             <AggregateSummary overview={overview} />
-            <CodexUsageCard overview={overview} statusText={statusText} />
-            <ToolTabs />
+            <SourceUsageCard
+              overview={overview}
+              source={sourceFilter}
+              statusText={statusText}
+            />
+            <ToolTabs
+              activeSource={sourceFilter}
+              loading={loading}
+              onSourceChange={onSourceFilterChange}
+            />
             <ActivityHeatmap
               overview={overview}
               range={heatmapRange ?? overview.heatmap.range}
@@ -125,7 +135,7 @@ export default function SummaryPanel({
       </div>
 
       <footer className="panel-footer menubar-footer">
-        <span>Source {sourceFilter}</span>
+        <span>Source {SOURCE_DETAILS[sourceFilter].name}</span>
         <span>Last sync {formatSyncTime(status?.last_success_at)}</span>
       </footer>
     </section>
@@ -238,9 +248,9 @@ function ActivityHeatmap({
 function TokenStrip({ overview }: { overview: UsageOverview }) {
   return (
     <div className="tokens-strip" data-testid="tokens-strip" aria-label="Token summary">
-      <TokenCell label="今日" summary={overview.today} />
-      <TokenCell label="7 天" summary={overview.seven_days} />
-      <TokenCell label="全部" summary={overview.all_time} />
+      <TokenCell label="今日" summary={overview.overall.today} />
+      <TokenCell label="7 天" summary={overview.overall.seven_days} />
+      <TokenCell label="全部" summary={overview.overall.all_time} />
     </div>
   );
 }
@@ -262,8 +272,8 @@ function TokenCell({
 }
 
 function AggregateSummary({ overview }: { overview: UsageOverview }) {
-  const primary = primaryTokenSummary(overview);
-  const topModel = overview.top_models[0];
+  const primary = primaryTokenSummary(overview.overall);
+  const topModel = overview.overall.top_models[0];
 
   return (
     <section
@@ -292,49 +302,73 @@ function AggregateSummary({ overview }: { overview: UsageOverview }) {
   );
 }
 
-function primaryTokenSummary(overview: UsageOverview) {
-  if (overview.today.tokens > 0) {
+function primaryTokenSummary(overall: UsageOverview['overall']) {
+  if (overall.today.tokens > 0) {
     return {
-      headline: formatTokens(overview.today.tokens),
-      label: `今日 tokens · ${formatCost(overview.today.estimated_cost_microusd)}`,
+      headline: formatTokens(overall.today.tokens),
+      label: `今日 tokens · ${formatCost(overall.today.estimated_cost_microusd)}`,
     };
   }
-  if (overview.seven_days.tokens > 0) {
+  if (overall.seven_days.tokens > 0) {
     return {
-      headline: formatTokens(overview.seven_days.tokens),
-      label: `7 天 tokens · ${formatCost(overview.seven_days.estimated_cost_microusd)}`,
+      headline: formatTokens(overall.seven_days.tokens),
+      label: `7 天 tokens · ${formatCost(overall.seven_days.estimated_cost_microusd)}`,
     };
   }
   return {
-    headline: formatTokens(overview.all_time.tokens),
-    label: `全部 tokens · ${formatCost(overview.all_time.estimated_cost_microusd)}`,
+    headline: formatTokens(overall.all_time.tokens),
+    label: `全部 tokens · ${formatCost(overall.all_time.estimated_cost_microusd)}`,
   };
 }
 
-function CodexUsageCard({
+const SOURCE_DETAILS: Record<
+  UsageSource,
+  { name: string; meta: string; testId: string }
+> = {
+  codex: {
+    name: 'Codex',
+    meta: 'Codex Desktop / CLI',
+    testId: 'codex-tool-card',
+  },
+  'claude-code': {
+    name: 'Claude Code',
+    meta: 'Claude Code local sessions',
+    testId: 'claude-code-tool-card',
+  },
+  'kimi-code': {
+    name: 'Kimi Code',
+    meta: 'Kimi CLI / Kimi Code',
+    testId: 'kimi-code-tool-card',
+  },
+};
+
+function SourceUsageCard({
   overview,
+  source,
   statusText,
 }: {
   overview: UsageOverview;
+  source: UsageSource;
   statusText: string;
 }) {
   const topModel = overview.top_models[0];
+  const details = SOURCE_DETAILS[source];
 
   return (
     <article
       className={`tool-card provider-card ${providerStatusClass(statusText)}`}
-      data-testid="codex-tool-card"
-      data-tool-provider="codex"
-      aria-label="Codex usage"
+      data-testid={details.testId}
+      data-tool-provider={source}
+      aria-label={`${details.name} usage`}
     >
       <header className="tool-card-header provider-header">
         <div className="provider-title-block">
           <div className="provider-name-row">
             <span className="tool-status-dot provider-status-dot" aria-hidden="true" />
-            <h2 className="provider-name">Codex</h2>
+            <h2 className="provider-name">{details.name}</h2>
           </div>
           <div>
-            <p className="provider-meta">Codex Desktop / CLI</p>
+            <p className="provider-meta">{details.meta}</p>
           </div>
         </div>
         <div className="provider-header-right">
@@ -376,46 +410,38 @@ function CodexUsageCard({
   );
 }
 
-function ToolTabs() {
+function ToolTabs({
+  activeSource,
+  loading,
+  onSourceChange,
+}: {
+  activeSource: UsageSource;
+  loading: boolean;
+  onSourceChange?: (source: UsageSource) => void;
+}) {
+  const tab = (
+    source: UsageSource,
+    label: string,
+    icon: ReactNode,
+  ) => (
+    <button
+      className={`tool-tab${activeSource === source ? ' is-active' : ''}`}
+      type="button"
+      role="tab"
+      aria-selected={activeSource === source}
+      disabled={loading}
+      onClick={() => onSourceChange?.(source)}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+
   return (
     <div className="tool-tabs" role="tablist" aria-label="Usage tools">
-      <button className="tool-tab is-active" type="button" role="tab" aria-selected="true">
-        <TerminalSquare size={14} aria-hidden="true" />
-        <span>Codex</span>
-      </button>
-      <button
-        className="tool-tab"
-        type="button"
-        role="tab"
-        aria-selected="false"
-        disabled
-        title="Reserved for a future collector"
-      >
-        <Code2 size={14} aria-hidden="true" />
-        <span>Claude Code</span>
-      </button>
-      <button
-        className="tool-tab"
-        type="button"
-        role="tab"
-        aria-selected="false"
-        disabled
-        title="Reserved for a future collector"
-      >
-        <MousePointer2 size={14} aria-hidden="true" />
-        <span>Cursor</span>
-      </button>
-      <button
-        className="tool-tab"
-        type="button"
-        role="tab"
-        aria-selected="false"
-        disabled
-        title="Reserved for a future collector"
-      >
-        <Orbit size={14} aria-hidden="true" />
-        <span>AntiGravity</span>
-      </button>
+      {tab('codex', 'Codex', <TerminalSquare size={14} aria-hidden="true" />)}
+      {tab('claude-code', 'Claude Code', <Code2 size={14} aria-hidden="true" />)}
+      {tab('kimi-code', 'Kimi Code', <Moon size={14} aria-hidden="true" />)}
     </div>
   );
 }
@@ -423,6 +449,7 @@ function ToolTabs() {
 function statusLabel(
   status: UsageOverview['status'] | undefined,
   loading: boolean,
+  sourceFilter: UsageSource,
 ): string {
   if (loading || status?.running) {
     return 'Scanning';
@@ -430,12 +457,17 @@ function statusLabel(
   if (status?.paused) {
     return 'Paused';
   }
-  const sourceState = status?.sources[0]?.state;
+  const sourceState = status?.sources.find(
+    (source) => source.source === sourceFilter,
+  )?.state;
   if (sourceState === 'ok') {
     return 'Ready';
   }
   if (sourceState === 'missing') {
-    return 'No Codex data';
+    return `No ${SOURCE_DETAILS[sourceFilter].name} data`;
+  }
+  if (sourceState === 'error') {
+    return 'Error';
   }
   return 'Idle';
 }
@@ -447,7 +479,10 @@ function providerStatusClass(statusText: string): string {
   if (statusText === 'Scanning') {
     return 'status-warning';
   }
-  if (statusText === 'No Codex data') {
+  if (statusText.startsWith('No ') && statusText.endsWith(' data')) {
+    return 'status-error';
+  }
+  if (statusText === 'Error') {
     return 'status-error';
   }
   return 'status-muted';

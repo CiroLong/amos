@@ -2,43 +2,58 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import SummaryPanel from './components/SummaryPanel';
 import { getUsageOverview, refreshUsage } from './lib/tauriApi';
-import type { HeatmapRange, UsageOverview } from './types';
+import type { HeatmapRange, UsageOverview, UsageSource } from './types';
 
 export default function App() {
   const [overview, setOverview] = useState<UsageOverview | null>(null);
   const [heatmapRange, setHeatmapRange] = useState<HeatmapRange>('1Y');
+  const [sourceFilter, setSourceFilter] = useState<UsageSource>('codex');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const requestIdRef = useRef(0);
   const lastLoadedHeatmapRangeRef = useRef<HeatmapRange>('1Y');
+  const lastLoadedSourceFilterRef = useRef<UsageSource>('codex');
 
-  const loadOverview = useCallback(async (requestedHeatmapRange: HeatmapRange) => {
-    const requestId = ++requestIdRef.current;
-    setLoading(true);
-    try {
-      const nextOverview = await getUsageOverview('7D', 'all', requestedHeatmapRange);
-      if (requestId !== requestIdRef.current) {
-        return;
+  const loadOverview = useCallback(
+    async (
+      requestedHeatmapRange: HeatmapRange,
+      requestedSourceFilter: UsageSource,
+    ) => {
+      const requestId = ++requestIdRef.current;
+      setLoading(true);
+      try {
+        const nextOverview = await getUsageOverview(
+          '7D',
+          requestedSourceFilter,
+          requestedHeatmapRange,
+        );
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+        setOverview(nextOverview);
+        setHeatmapRange(nextOverview.heatmap.range);
+        setSourceFilter(requestedSourceFilter);
+        lastLoadedHeatmapRangeRef.current = nextOverview.heatmap.range;
+        lastLoadedSourceFilterRef.current = requestedSourceFilter;
+        setError('');
+      } catch (err) {
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+        setHeatmapRange(lastLoadedHeatmapRangeRef.current);
+        setSourceFilter(lastLoadedSourceFilterRef.current);
+        setError(errorMessage(err));
+      } finally {
+        if (requestId === requestIdRef.current) {
+          setLoading(false);
+        }
       }
-      setOverview(nextOverview);
-      setHeatmapRange(nextOverview.heatmap.range);
-      lastLoadedHeatmapRangeRef.current = nextOverview.heatmap.range;
-      setError('');
-    } catch (err) {
-      if (requestId !== requestIdRef.current) {
-        return;
-      }
-      setHeatmapRange(lastLoadedHeatmapRangeRef.current);
-      setError(errorMessage(err));
-    } finally {
-      if (requestId === requestIdRef.current) {
-        setLoading(false);
-      }
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
-    void loadOverview('1Y');
+    void loadOverview('1Y', 'codex');
   }, [loadOverview]);
 
   const handleRefresh = useCallback(async () => {
@@ -46,7 +61,7 @@ export default function App() {
     setLoading(true);
     try {
       await refreshUsage();
-      const nextOverview = await getUsageOverview('7D', 'all', heatmapRange);
+      const nextOverview = await getUsageOverview('7D', sourceFilter, heatmapRange);
       if (requestId !== requestIdRef.current) {
         return;
       }
@@ -64,14 +79,22 @@ export default function App() {
         setLoading(false);
       }
     }
-  }, [heatmapRange]);
+  }, [heatmapRange, sourceFilter]);
 
   const handleHeatmapRangeChange = useCallback(
     (nextRange: HeatmapRange) => {
       setHeatmapRange(nextRange);
-      void loadOverview(nextRange);
+      void loadOverview(nextRange, sourceFilter);
     },
-    [loadOverview],
+    [loadOverview, sourceFilter],
+  );
+
+  const handleSourceFilterChange = useCallback(
+    (nextSource: UsageSource) => {
+      setSourceFilter(nextSource);
+      void loadOverview(heatmapRange, nextSource);
+    },
+    [heatmapRange, loadOverview],
   );
 
   return (
@@ -83,7 +106,8 @@ export default function App() {
         onRefresh={handleRefresh}
         heatmapRange={heatmapRange}
         onHeatmapRangeChange={handleHeatmapRangeChange}
-        sourceFilter="all"
+        sourceFilter={sourceFilter}
+        onSourceFilterChange={handleSourceFilterChange}
       />
     </main>
   );

@@ -24,10 +24,19 @@ export interface HeatmapDay {
 }
 
 export type HeatmapRange = '7D' | '3M' | '1Y';
+export type UsageSource = 'codex' | 'claude-code' | 'kimi-code';
+export type SourceFilter = UsageSource | 'all';
 
 export interface ActivityHeatmap {
   range: HeatmapRange;
   days: HeatmapDay[];
+}
+
+export interface OverallUsage {
+  today: UsageSummary;
+  seven_days: UsageSummary;
+  all_time: UsageSummary;
+  top_models: ModelSummary[];
 }
 
 export interface SourceScanStatus {
@@ -47,6 +56,7 @@ export interface ScanStatus {
 export interface UsageOverview {
   generated_at: string;
   range: string;
+  overall: OverallUsage;
   today: UsageSummary;
   seven_days: UsageSummary;
   all_time: UsageSummary;

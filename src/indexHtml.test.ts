@@ -18,6 +18,9 @@ describe('index.html', () => {
     expect(
       doc.querySelector('meta[name="color-scheme"]')?.getAttribute('content'),
     ).toBe('light dark');
+    expect(
+      doc.querySelector('meta[name="description"]')?.getAttribute('content'),
+    ).toContain('AI coding token usage');
     expect(doc.getElementById('root')?.getAttribute('data-app-root')).toBe(
       'amos-menubar',
     );

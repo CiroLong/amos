@@ -1,9 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { HeatmapRange, ScanStatus, UsageOverview } from '../types';
+import type {
+  HeatmapRange,
+  ScanStatus,
+  SourceFilter,
+  UsageOverview,
+} from '../types';
 
 export function getUsageOverview(
   range = '7D',
-  sourceFilter = 'all',
+  sourceFilter: SourceFilter = 'all',
   heatmapRange: HeatmapRange = '1Y',
 ): Promise<UsageOverview> {
   return invoke<UsageOverview>('get_usage_overview', {
