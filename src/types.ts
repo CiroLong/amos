@@ -23,8 +23,10 @@ export interface HeatmapDay {
   level: number;
 }
 
+export type HeatmapRange = '7D' | '3M' | '1Y';
+
 export interface ActivityHeatmap {
-  range: string;
+  range: HeatmapRange;
   days: HeatmapDay[];
 }
 

@@ -766,7 +766,7 @@ p {
   line-height: 1.25;
 }
 
-.heatmap-year-select {
+.heatmap-range-select {
   flex: 0 0 auto;
   min-width: 54px;
   max-width: 72px;
@@ -780,9 +780,14 @@ p {
   font-weight: 700;
 }
 
-.heatmap-year-select:focus {
+.heatmap-range-select:focus {
   outline: 1px solid hsl(var(--ring) / 0.48);
   outline-offset: 1px;
+}
+
+.heatmap-range-select:disabled {
+  cursor: wait;
+  opacity: 0.62;
 }
 
 .heatmap-grid-wrap {

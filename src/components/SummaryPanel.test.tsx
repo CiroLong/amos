@@ -41,7 +41,7 @@ const overview: UsageOverview = {
     },
   ],
   heatmap: {
-    range: '365D',
+    range: '1Y',
     days: [
       '2026-07-07',
       '2026-07-08',
@@ -206,6 +206,48 @@ describe('SummaryPanel', () => {
       'title',
       '2026-07-20 · 140K tokens · model gpt-5-codex · $1.40',
     );
+  });
+
+  it('offers compact heatmap ranges and reports range changes', async () => {
+    const onHeatmapRangeChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <SummaryPanel
+        overview={overview}
+        loading={false}
+        error=""
+        onRefresh={vi.fn()}
+        heatmapRange="1Y"
+        onHeatmapRangeChange={onHeatmapRangeChange}
+      />,
+    );
+
+    const rangeSelect = screen.getByRole('combobox', {
+      name: 'Heatmap time range',
+    });
+    expect(rangeSelect).toHaveClass('heatmap-range-select');
+    expect(within(rangeSelect).getAllByRole('option').map((option) => option.textContent))
+      .toEqual(['7D', '3M', '1Y']);
+
+    await user.selectOptions(rangeSelect, '3M');
+    expect(onHeatmapRangeChange).toHaveBeenCalledWith('3M');
+  });
+
+  it('disables heatmap range changes while data is loading', () => {
+    render(
+      <SummaryPanel
+        overview={overview}
+        loading
+        error=""
+        onRefresh={vi.fn()}
+        heatmapRange="1Y"
+        onHeatmapRangeChange={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('combobox', { name: 'Heatmap time range' }),
+    ).toBeDisabled();
   });
 
   it('shows day details in a tooltip when hovering or focusing a heatmap day', async () => {

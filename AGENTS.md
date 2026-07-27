@@ -72,7 +72,7 @@ collector 发现文件
 - `src-tauri/src/scanner.rs`：扫描调度、增量缓存、错误隔离、去重和落库。
 - `src-tauri/src/aggregator.rs`：去重、30 分钟取整和 bucket 聚合。
 - `src-tauri/src/storage.rs`：SQLite schema、扫描缓存、bucket upsert 和查询。
-- `src-tauri/src/analytics.rs`：today、7 days、all time、趋势、365 日热力图、Top Models 和 scan status。
+- `src-tauri/src/analytics.rs`：today、7 days、all time、趋势、7D/3M/1Y 热力图、Top Models 和 scan status。
 - `src-tauri/src/pricing.rs`：静态模型价格和模型 family 识别。
 - `src-tauri/src/commands.rs`：前端可调用的 Tauri commands。
 - `src-tauri/src/tray.rs`：后台应用、托盘菜单、窗口定位和失焦隐藏。
@@ -83,7 +83,7 @@ collector 发现文件
 - 保持现有紧凑信息密度：基础字号约 `13px`，token strip 约 `14px`，汇总数字约 `22px`。
 - 保留面板正文滚动能力，检查长模型名、警告和空状态不会溢出或挤压布局。
 - 不添加营销 hero、大面积渐变、光斑、宽松大卡片或额外说明文案。
-- 当前面板展示今日/7 天/全部汇总、Top model、Codex 卡片、来源占位 tabs、365 日 Activity 热力图和 Top Models。后端 `trend` 字段仍保留，但当前 UI 不渲染单独的 7 日趋势图。
+- 当前面板展示今日/7 天/全部汇总、Top model、Codex 卡片、来源占位 tabs、支持 7D/3M/1Y 切换的 Activity 热力图和 Top Models。后端 `trend` 字段仍保留，但当前 UI 不渲染单独的 7 日趋势图。
 - 来源 tabs 目前只是占位 UI；真实来源必须以后端 collector 和 analytics 数据为准。
 - 修改 Rust response 字段时，同步修改 `src/types.ts`、前端消费处和测试 fixture。
 

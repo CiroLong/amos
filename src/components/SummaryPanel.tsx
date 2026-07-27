@@ -9,13 +9,15 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import type { UsageOverview } from '../types';
+import type { HeatmapRange, UsageOverview } from '../types';
 
 interface SummaryPanelProps {
   overview: UsageOverview | null;
   loading: boolean;
   error: string;
   onRefresh: () => void;
+  heatmapRange?: HeatmapRange;
+  onHeatmapRangeChange?: (range: HeatmapRange) => void;
   sourceFilter?: string;
 }
 
@@ -24,6 +26,8 @@ export default function SummaryPanel({
   loading,
   error,
   onRefresh,
+  heatmapRange,
+  onHeatmapRangeChange,
   sourceFilter = 'all',
 }: SummaryPanelProps) {
   const status = overview?.status;
@@ -82,7 +86,12 @@ export default function SummaryPanel({
             <AggregateSummary overview={overview} />
             <CodexUsageCard overview={overview} statusText={statusText} />
             <ToolTabs />
-            <ActivityHeatmap overview={overview} />
+            <ActivityHeatmap
+              overview={overview}
+              range={heatmapRange ?? overview.heatmap.range}
+              loading={loading}
+              onRangeChange={onHeatmapRangeChange}
+            />
 
             <section className="models-section" aria-label="Top models">
               <div className="section-heading">
@@ -123,7 +132,17 @@ export default function SummaryPanel({
   );
 }
 
-function ActivityHeatmap({ overview }: { overview: UsageOverview }) {
+function ActivityHeatmap({
+  overview,
+  range,
+  loading,
+  onRangeChange,
+}: {
+  overview: UsageOverview;
+  range: HeatmapRange;
+  loading: boolean;
+  onRangeChange?: (range: HeatmapRange) => void;
+}) {
   const days = overview.heatmap.days;
   const activeDays = days.filter((day) => day.tokens > 0).length;
   const firstDate = parseHeatmapDate(days[0]?.date);
@@ -145,15 +164,20 @@ function ActivityHeatmap({ overview }: { overview: UsageOverview }) {
         <div>
           <div className="heatmap-title">Activity</div>
           <div className="heatmap-subtitle">
-            {activeDays > 0 ? `${activeDays} 个活跃日` : '暂无用量'} · 1Y
+            {loading && range !== overview.heatmap.range
+              ? `加载中 · ${range}`
+              : `${activeDays > 0 ? `${activeDays} 个活跃日` : '暂无用量'} · ${range}`}
           </div>
         </div>
         <select
-          className="heatmap-year-select"
+          className="heatmap-range-select"
           aria-label="Heatmap time range"
-          value="1Y"
-          onChange={() => undefined}
+          value={range}
+          disabled={loading}
+          onChange={(event) => onRangeChange?.(event.target.value as HeatmapRange)}
         >
+          <option value="7D">7D</option>
+          <option value="3M">3M</option>
           <option value="1Y">1Y</option>
         </select>
       </div>

@@ -10,6 +10,13 @@ pub enum UsageRange {
     SevenDays,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeatmapRange {
+    SevenDays,
+    ThreeMonths,
+    OneYear,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UsageSummary {
     pub tokens: i64,
@@ -65,6 +72,7 @@ impl Analytics {
     pub fn usage_overview(
         storage: &Storage,
         range: UsageRange,
+        heatmap_range: HeatmapRange,
         source_filter: &str,
         status: ScanStatus,
         now: DateTime<Utc>,
@@ -75,7 +83,7 @@ impl Analytics {
             .expect("midnight is a valid time")
             .and_utc();
         let seven_days_start = today_start - Duration::days(6);
-        let heatmap_days = 365;
+        let heatmap_days = heatmap_range.days();
         let heatmap_start = today_start - Duration::days((heatmap_days - 1) as i64);
 
         Ok(UsageOverview {
@@ -86,7 +94,7 @@ impl Analytics {
             all_time: storage.sum_usage_all_time(source_filter)?,
             trend: storage.trend_by_day(seven_days_start, 7, source_filter)?,
             heatmap: ActivityHeatmap {
-                range: "365D".to_string(),
+                range: heatmap_range.as_str().to_string(),
                 days: storage.heatmap_by_day(heatmap_start, heatmap_days, source_filter)?,
             },
             top_models: storage.top_models_between(seven_days_start, now, source_filter, 3)?,
@@ -97,6 +105,24 @@ impl Analytics {
             )?,
             status,
         })
+    }
+}
+
+impl HeatmapRange {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            HeatmapRange::SevenDays => "7D",
+            HeatmapRange::ThreeMonths => "3M",
+            HeatmapRange::OneYear => "1Y",
+        }
+    }
+
+    pub fn days(self) -> usize {
+        match self {
+            HeatmapRange::SevenDays => 7,
+            HeatmapRange::ThreeMonths => 90,
+            HeatmapRange::OneYear => 365,
+        }
     }
 }
 
@@ -152,6 +178,7 @@ mod tests {
         let overview = Analytics::usage_overview(
             &storage,
             UsageRange::SevenDays,
+            HeatmapRange::OneYear,
             "all",
             ScanStatus::default(),
             Utc.with_ymd_and_hms(2026, 7, 20, 12, 0, 0).unwrap(),
@@ -163,7 +190,7 @@ mod tests {
         assert_eq!(overview.all_time.tokens, 226);
         assert_eq!(overview.trend.len(), 7);
         assert_eq!(overview.top_models[0].model, "gpt-5-codex");
-        assert_eq!(overview.heatmap.range, "365D");
+        assert_eq!(overview.heatmap.range, "1Y");
         assert_eq!(overview.heatmap.days.len(), 365);
         assert_eq!(overview.heatmap.days[364].date, "2026-07-20");
         assert_eq!(overview.heatmap.days[364].tokens, 126);
@@ -181,5 +208,44 @@ mod tests {
             3
         );
         assert_eq!(overview.heatmap.days[364].level, 4);
+    }
+
+    #[test]
+    fn usage_overview_returns_the_requested_heatmap_range() {
+        let storage = storage();
+        storage
+            .upsert_buckets(&[bucket(20, 126), bucket(19, 60), bucket(10, 40)])
+            .unwrap();
+        let now = Utc.with_ymd_and_hms(2026, 7, 20, 12, 0, 0).unwrap();
+
+        for (range, label, days, first_date, active_days) in [
+            (HeatmapRange::SevenDays, "7D", 7, "2026-07-14", 2),
+            (HeatmapRange::ThreeMonths, "3M", 90, "2026-04-22", 3),
+            (HeatmapRange::OneYear, "1Y", 365, "2025-07-21", 3),
+        ] {
+            let overview = Analytics::usage_overview(
+                &storage,
+                UsageRange::SevenDays,
+                range,
+                "all",
+                ScanStatus::default(),
+                now,
+            )
+            .unwrap();
+
+            assert_eq!(overview.heatmap.range, label);
+            assert_eq!(overview.heatmap.days.len(), days);
+            assert_eq!(overview.heatmap.days[0].date, first_date);
+            assert_eq!(overview.heatmap.days[days - 1].date, "2026-07-20");
+            assert_eq!(
+                overview
+                    .heatmap
+                    .days
+                    .iter()
+                    .filter(|day| day.tokens > 0)
+                    .count(),
+                active_days
+            );
+        }
     }
 }
