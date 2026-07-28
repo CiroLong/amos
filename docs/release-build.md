@@ -47,8 +47,8 @@ CI 不上传 `.app` 目录、裸可执行文件或 `.msi`，避免同一平台�
 正式发布前，把 `package.json`、`src-tauri/Cargo.toml` 和 `src-tauri/tauri.conf.json` 中的版本保持一致并提交，然后推送版本 tag：
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.2
+git push origin v0.1.2
 ```
 
 也可以在 GitHub 仓库的 Actions → Release → Run workflow 中手动输入 tag。

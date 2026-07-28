@@ -7,7 +7,7 @@
 
   Local-first AI coding token usage tracker for macOS and Windows.
 
-  ![Version](https://img.shields.io/badge/version-0.1.0-4b7bec)
+  ![Version](https://img.shields.io/badge/version-0.1.2-4b7bec)
   ![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white)
   ![React](https://img.shields.io/badge/React-18-149eca?logo=react&logoColor=white)
   ![Rust](https://img.shields.io/badge/Rust-2021-b7410e?logo=rust&logoColor=white)

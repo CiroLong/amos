@@ -26,6 +26,37 @@ function readTauriConfig(): TauriConfig {
 }
 
 describe('release configuration', () => {
+  it('keeps the v0.1.2 release version consistent across manifests and release docs', () => {
+    const expectedVersion = '0.1.2';
+    const packageJson = JSON.parse(readText('package.json')) as { version?: string };
+    const packageLock = JSON.parse(readText('package-lock.json')) as {
+      version?: string;
+      packages?: Record<string, { version?: string }>;
+    };
+    const tauriConfig = JSON.parse(readText('src-tauri/tauri.conf.json')) as {
+      version?: string;
+    };
+    const cargoManifest = readText('src-tauri/Cargo.toml');
+    const cargoLock = readText('src-tauri/Cargo.lock');
+    const readme = readText('README.md');
+    const releaseGuide = readText('docs/release-build.md');
+    const releaseWorkflow = readText('.github/workflows/release.yml');
+
+    expect(packageJson.version).toBe(expectedVersion);
+    expect(packageLock.version).toBe(expectedVersion);
+    expect(packageLock.packages?.['']?.version).toBe(expectedVersion);
+    expect(tauriConfig.version).toBe(expectedVersion);
+    expect(cargoManifest).toMatch(
+      new RegExp(`\\[package\\][\\s\\S]*?version = "${expectedVersion}"`),
+    );
+    expect(cargoLock).toMatch(
+      new RegExp(`name = "amos"\\nversion = "${expectedVersion}"`),
+    );
+    expect(readme).toContain(`version-${expectedVersion}-`);
+    expect(releaseGuide).toContain(`git tag v${expectedVersion}`);
+    expect(releaseWorkflow).toContain(`default: "v${expectedVersion}"`);
+  });
+
   it('keeps the production window hidden from taskbar-first surfaces', () => {
     const config = readTauriConfig();
     const mainWindow = config.app.windows.find((window) => window.label === 'main');
